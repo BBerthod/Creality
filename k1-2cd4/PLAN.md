@@ -122,6 +122,12 @@ Dépôt git `~/3D` (local), avec :
   n'avait été déposé. À établir : ce qu'elle montre d'une couche réussie (comparer la photo de fin
   à l'avis de Billy à la prochaine impression claire). D'ici là, la finesse de l'écrasement se
   juge à l'œil.
+- **Licences des modèles** : le dépôt est public. Un modèle téléchargé reste dans `.cache/downloads/`
+  (ignoré par git) ; seul un modèle sous licence qui autorise la redistribution (CC BY, CC BY-SA,
+  CC0) peut entrer dans `models/`, avec l'attribution. Les licences « Standard Digital File »,
+  ND ou NC sans partage n'y entrent jamais.
+- **PLA couvercle fermé** : risque de remontée de chaleur et de bouchon. Couvercle retiré ou
+  surélevé (cales) pour le PLA ; fermé pour le PETG.
 - **Après plus d'un mois d'arrêt** : purge à la main avant la première impression. Le 04/12/2026,
   un bouchon dans la buse a fait tourner tout un test dans le vide (523 mm poussés, rien de déposé).
 - Sauvegarde de la configuration avant toute modification de `printer.cfg`.
