@@ -32,9 +32,12 @@ Courroies (`BELTS_SHAPER_CALIBRATION`, 04/12/2026) : similarité 97,1 %, pics A 
 
 À confirmer par une tour de ringing (impression).
 
-## Z offset
+## Première couche et Z offset
 
-À mesurer.
+| Date | Filament | Profil | Résultat |
+|---|---|---|---|
+| 04/12/2026 | CR-PETG | standard / petg (250 °C, plateau 70 °C) | rien de déposé : buse bouchée après six mois d'arrêt, nettoyée à la main |
+| 04/12/2026 | Hyper PLA blanc | standard / pla (220 °C, plateau 55 °C) | « nickel » à l'œil sur les cinq carrés (coins et centre) : Z offset d'usine conservé, dévers de 1 mm compensé par le maillage, pas de recalage de la courroie Z |
 
 ## Extrusion
 
