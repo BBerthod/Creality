@@ -4,6 +4,9 @@ k1-2cd4/backups/
 # Données des services Docker (Spoolman, Obico)
 services/*/data/
 
+# Caches locaux (profils OrcaSlicer amont, dossier de données d'Orca)
+.cache/
+
 # Environnement Python
 .venv/
 __pycache__/
