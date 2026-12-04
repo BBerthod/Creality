@@ -1,6 +1,11 @@
 # Sauvegardes brutes de la K1 : contiennent wpa_supplicant.conf (mot de passe Wi-Fi)
 k1-2cd4/backups/
 
+# Copie de printer_data/config : sauvegardes locales et scripts tiers du Helper Script
+k1-2cd4/config/*.bkp
+k1-2cd4/config/*.bak
+k1-2cd4/config/Helper-Script/improved-shapers/scripts/
+
 # Données des services Docker (Spoolman, Obico)
 services/*/data/
 
