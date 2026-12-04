@@ -1,4 +1,5 @@
 {
+    "accel_to_decel_enable": "0",
     "bottom_shell_layers": "3",
     "bottom_shell_thickness": "0",
     "bottom_surface_pattern": "monotonic",

@@ -81,6 +81,9 @@ def build_profiles(upstream=UPSTREAM, output=PROFILES):
             settings["from"] = "User"
             if category != "machine":
                 settings["compatible_printers"] = [PRINTER]
+            if category == "process":
+                # The Creality Klipper fork crashes on MINIMUM_CRUISE_RATIO.
+                settings["accel_to_decel_enable"] = "0"
             path = Path(category) / f"{slug}.json"
             documents[path] = settings
             sources.append(f"- `{path.as_posix()}` — {' → '.join(chain)}")

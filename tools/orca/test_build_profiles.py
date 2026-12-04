@@ -1,7 +1,30 @@
 import json
 
 import pytest
-from build_profiles import flatten_profile, index_profiles
+from build_profiles import PRESETS, build_profiles, flatten_profile, index_profiles
+
+
+def test_build_profiles_disables_accel_to_decel_only_for_processes(tmp_path):
+    upstream = tmp_path / "upstream"
+    output = tmp_path / "output"
+    for category, presets in PRESETS.items():
+        directory = upstream / "Creality" / category
+        directory.mkdir(parents=True)
+        for slug, name in presets.items():
+            profile = {"name": name}
+            if category == "process" and slug == "standard":
+                profile["accel_to_decel_enable"] = "1"
+            (directory / f"{slug}.json").write_text(json.dumps(profile), encoding="utf-8")
+
+    build_profiles(upstream, output)
+
+    for category, presets in PRESETS.items():
+        for slug in presets:
+            profile = json.loads((output / category / f"{slug}.json").read_text(encoding="utf-8"))
+            if category == "process":
+                assert profile["accel_to_decel_enable"] == "0"
+            else:
+                assert "accel_to_decel_enable" not in profile
 
 
 def test_inheritance_uses_profile_names_and_prefers_creality(tmp_path):
