@@ -13,12 +13,15 @@ concevoir le modèle, l'orienter, choisir le profil, trancher, lancer, surveille
 | Dernier firmware | 1.3.5.22 (09/07/2026) : flux vidéo sécurisé, ventilateur pièce. Rien d'utile ici, et un retour signale la caméra perdue dans Fluidd |
 | Accès | SSH par clé dédiée `~/.ssh/k1_2cd4` (ECDSA : Dropbear 2019.78 refuse l'ed25519) |
 | Mémoire | 209 Mo de RAM, 3,5 Go libres sur `/usr/data` |
-| Services | Klipper, caméra (mjpg-streamer sur :8080), interface Creality (:80), Creality Print (:9999). Pas de Moonraker |
+| Services | Klipper, caméra (mjpg-streamer sur :8080), interface Creality (:80), Creality Print (:9999), et depuis le 04/12 Moonraker (:7125), Fluidd (:4408), KAMP, M600, macros utiles, improved shapers, save Z-offset |
+| Moonraker | `trusted_clients` limité à la K1 et au Mac (192.168.1.191), Spoolman branché, caméra déclarée. Config versionnée dans `config/` |
+| Incompatibilité | le Klipper Creality plante sur `MINIMUM_CRUISE_RATIO` : `accel_to_decel_enable` forcé à 0 dans les profils de procédé |
 | Internet depuis la K1 | oui ; `git`, `curl`, `python3` présents |
 | Hotend | upgrade installé ; PID du hotend à refaire (valeurs actuelles d'avant) |
-| Plateau | **dévers ~0,95 mm avant-arrière**, régulier en X : courroie Z probablement décalée |
-| Input shaping | `ei` à 67,2 Hz sur X et Y : valeurs identiques, à remesurer |
-| Horloge | fuseau CST (Chine), à passer sur Europe/Zurich |
+| Plateau | dévers ~1,0 mm avant-arrière après la remise à zéro, régulier en X. Sous la tolérance Creality (3 mm) : à juger sur une première couche plein plateau avant de recaler la courroie Z |
+| Input shaping | `ei` à 67,8 Hz sur X et Y après l'auto-calibration : valeurs identiques, à remesurer avec improved shapers |
+| Horloge | Europe/Madrid depuis la remise à zéro (mêmes règles que Zurich) |
+| Root | mot de passe aléatoire dans le trousseau du Mac (`k1-2cd4-root`) ; réactiver le root à l'écran le remettrait à la valeur publique |
 | Sauvegarde | `~/.k1-backups/20261204-0937-stock-1.3.3.46/`, hors du dépôt (contient le mot de passe Wi-Fi : dossier en 700, jamais versionné ni envoyé à un modèle) |
 
 ## Décisions prises
