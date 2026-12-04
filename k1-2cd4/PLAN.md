@@ -19,7 +19,7 @@ concevoir le modèle, l'orienter, choisir le profil, trancher, lancer, surveille
 | Plateau | **dévers ~0,95 mm avant-arrière**, régulier en X : courroie Z probablement décalée |
 | Input shaping | `ei` à 67,2 Hz sur X et Y : valeurs identiques, à remesurer |
 | Horloge | fuseau CST (Chine), à passer sur Europe/Zurich |
-| Sauvegarde | `~/3D/k1-2cd4/backups/20261204-0937-stock-1.3.3.46/` (contient le mot de passe Wi-Fi : dossier en 700, jamais versionné ni envoyé à un modèle) |
+| Sauvegarde | `~/.k1-backups/20261204-0937-stock-1.3.3.46/`, hors du dépôt (contient le mot de passe Wi-Fi : dossier en 700, jamais versionné ni envoyé à un modèle) |
 
 ## Décisions prises
 
