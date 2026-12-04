@@ -116,6 +116,14 @@ Dépôt git `~/3D` (local), avec :
 - Au début, je te demande ton accord avant chaque lancement ; on passera en lancement
   autonome quand les profils seront éprouvés.
 - Pause seule si raté visible ; annulation après ton accord.
+- **Caméra et première couche** (04/12/2026) : pendant la couche, le plateau est au ras de
+  l'objectif (vue rasante, surexposée) et la photo n'apprend rien ; on juge plateau descendu, en
+  fin d'impression, avant le retrait de la pièce. Établi : elle a vu juste sur un test où rien
+  n'avait été déposé. À établir : ce qu'elle montre d'une couche réussie (comparer la photo de fin
+  à l'avis de Billy à la prochaine impression claire). D'ici là, la finesse de l'écrasement se
+  juge à l'œil.
+- **Après plus d'un mois d'arrêt** : purge à la main avant la première impression. Le 04/12/2026,
+  un bouchon dans la buse a fait tourner tout un test dans le vide (523 mm poussés, rien de déposé).
 - Sauvegarde de la configuration avant toute modification de `printer.cfg`.
 - K1 jamais exposée à Internet ; accès extérieur plus tard par Tailscale.
 - Recommandés : détecteur de fumée au-dessus de la machine, prise connectée pilotée par
