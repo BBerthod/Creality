@@ -118,10 +118,23 @@ Dépôt git `~/3D` (local), avec :
 - Pause seule si raté visible ; annulation après ton accord.
 - **Caméra et première couche** (04/12/2026) : pendant la couche, le plateau est au ras de
   l'objectif (vue rasante, surexposée) et la photo n'apprend rien ; on juge plateau descendu, en
-  fin d'impression, avant le retrait de la pièce. Établi : elle a vu juste sur un test où rien
-  n'avait été déposé. À établir : ce qu'elle montre d'une couche réussie (comparer la photo de fin
-  à l'avis de Billy à la prochaine impression claire). D'ici là, la finesse de l'écrasement se
-  juge à l'œil.
+  fin d'impression, avant le retrait de la pièce. Établi sur deux cas comparés aux photos de Billy
+  (test PETG où rien n'était déposé ; plateau A du 04/12, clips partis en spaghetti) : elle voit
+  un plateau vide ou non, la présence et la forme générale d'une pièce, un amas de spaghetti, la
+  ligne de purge. Elle ne voit pas la surface, les lignes de couches, le stringing fin, un coin
+  relevé, la première couche, ni l'état de petites pièces (2 cm) noyées dans des fils : en PLA
+  blanc l'image sature. Ces points se jugent à l'œil ou sur une photo de Billy.
+- **« Terminé » n'est pas « réussi »** : une impression qui va au bout sans arrêt de Klipper peut
+  avoir raté (plateau A : organiseur bon, six clips en spaghetti). Le verdict vient de la photo de
+  fin et de l'avis de Billy, jamais du seul suivi de température.
+- **Adhérence des petites pièces** : `auto_brim` n'a mis aucune bordure aux clips du plateau A
+  (43 mm² au sol, 10 mm de haut, plateau à 55 °C) et les six ont décroché. Toute pièce à petite
+  base ou plus haute que large reçoit une bordure forcée (`brim_type=outer_only`, 5 mm) ; plateau
+  PLA à 60 °C et première couche à 40 mm/s tant que l'adhérence n'est pas éprouvée. Plateau lavé à
+  l'eau chaude et au liquide vaisselle avant une impression de petites pièces.
+- **Lancement depuis l'écran** : l'impression échappe au suivi de Moonraker (`print_stats` et
+  l'historique ne bougent pas ; seul `idle_timeout` passe à `Printing`). Lancer depuis le Mac
+  (`k1`) pour garder suivi, historique et décompte Spoolman.
 - **Licences des modèles** : le dépôt est public. Un modèle téléchargé reste dans `.cache/downloads/`
   (ignoré par git) ; seul un modèle sous licence qui autorise la redistribution (CC BY, CC BY-SA,
   CC0) peut entrer dans `models/`, avec l'attribution. Les licences « Standard Digital File »,
