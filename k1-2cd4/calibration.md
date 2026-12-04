@@ -10,6 +10,15 @@ Une ligne par mesure, la plus récente en bas de chaque section. Les valeurs act
 | avant 2026 | — | 25,013 | 2,566 | 60,966 | valeurs d'avant le changement de hotend |
 | 04/12/2026 | 240 °C | 22,025 | 1,883 | 64,423 | `PID_CALIBRATE HEATER=extruder TARGET=240`, ventilateur pièce coupé, PETG chargé |
 
+### Tenue en température sous ventilation (04/12/2026)
+
+Coupure `Heater extruder not heating at expected rate` à la couche 2 du premier vrai plateau, quand
+le ventilateur de pièce (100 %) et le latéral (`M106 P2 S178`, lu 0,91) s'allument. Test à 220 °C,
+sans impression : à l'arrêt ~25 % de puissance ; ventilateur de pièce seul ~62 % ; avec le latéral,
+100 % continu et la buse ne remonte pas. Cause : **chaussette silicone absente** sur le hotend neuf.
+Chaussette posée : 51 % en moyenne, 70 % au plus, écart ≤ 2,7 °C sur 45 min d'impression avec les deux
+ventilateurs. Profil PLA inchangé (latéral conservé).
+
 ## Plateau
 
 Régulation `watermark` d'origine Creality : pas de PID à calibrer.
