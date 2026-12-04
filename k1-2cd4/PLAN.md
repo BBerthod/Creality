@@ -1,0 +1,124 @@
+# K1-2CD4 — remise en route et pilotage par Claude
+
+Plan du 04/12/2026. Objectif : une K1 remise en état après six mois d'arrêt, calibrée, et un
+poste de pilotage sur le Mac qui permet à Claude de gérer seul la chaîne complète : trouver ou
+concevoir le modèle, l'orienter, choisir le profil, trancher, lancer, surveiller, consigner.
+
+## État constaté (relevés de la session)
+
+| Point | Valeur |
+|---|---|
+| Machine | K1 de base, carte CR4CU220812S11, IP 192.168.1.133 (nom `K1-2CD4`) |
+| Firmware | stock 1.3.3.46 (18/11/2024), root officiel actif |
+| Dernier firmware | 1.3.5.22 (09/07/2026) : flux vidéo sécurisé, ventilateur pièce. Rien d'utile ici, et un retour signale la caméra perdue dans Fluidd |
+| Accès | SSH par clé dédiée `~/.ssh/k1_2cd4` (ECDSA : Dropbear 2019.78 refuse l'ed25519) |
+| Mémoire | 209 Mo de RAM, 3,5 Go libres sur `/usr/data` |
+| Services | Klipper, caméra (mjpg-streamer sur :8080), interface Creality (:80), Creality Print (:9999). Pas de Moonraker |
+| Internet depuis la K1 | oui ; `git`, `curl`, `python3` présents |
+| Hotend | upgrade installé ; PID du hotend à refaire (valeurs actuelles d'avant) |
+| Plateau | **dévers ~0,95 mm avant-arrière**, régulier en X : courroie Z probablement décalée |
+| Input shaping | `ei` à 67,2 Hz sur X et Y : valeurs identiques, à remesurer |
+| Horloge | fuseau CST (Chine), à passer sur Europe/Zurich |
+| Sauvegarde | `~/3D/k1-2cd4/backups/20261204-0937-stock-1.3.3.46/` (contient le mot de passe Wi-Fi : dossier en 700, jamais versionné ni envoyé à un modèle) |
+
+## Décisions prises
+
+- **Rester en 1.3.3.46.** La 1.3.5.22 n'apporte rien au projet et risque la caméra dans Fluidd.
+- **Helper Script de Guilouz**, pas Simple AF : Simple AF exige une sonde eddy que tu n'as pas.
+  Le Helper Script n'a plus bougé depuis mai 2025, mais il couvre ce firmware (minimum 1.3.3.5).
+- **Fluidd seul** (port 4408), pas Mainsail en plus : la RAM est le facteur limitant.
+- **Rien de lourd sur la K1.** Spoolman, le client Obico et l'outillage tournent sur le Mac
+  (Docker est installé), la K1 ne garde que Klipper, Moonraker, Nginx et la caméra.
+- **Interface Creality conservée** au début (secours avec Creality Print), retirée plus tard
+  si la RAM manque.
+
+## Phase 0 — remise en état physique (toi, ~45 min, je te guide pas à pas)
+
+Après six mois sans tourner :
+
+1. Filament : sécher toutes les bobines entamées (PLA 4-6 h à 50 °C, PETG 55-65 °C).
+2. Nettoyage : poussière dans les ventilateurs (hotend, pièce, latéral, carte mère), tiges XY
+   essuyées puis film d'huile légère, vis Z graissées.
+3. Mécanique : vis de la tête et du châssis, tension des courroies XY, carter d'extrudeur.
+4. **Dévers du plateau** : recaler la courroie Z (procédure Creality, je te la détaille).
+5. Hotend neuf : vérifier qu'il ne fuit pas après une chauffe à 250 °C (serrage à chaud).
+6. Plateau PEI : eau chaude et liquide vaisselle, puis IPA.
+
+## Phase 1 — socle logiciel sur la K1 (moi, avec deux gestes de ta part)
+
+1. Réinitialisation usine (recommandée par Guilouz avant la première installation), puis tu
+   réactives le root à l'écran, et je réinstalle la clé.
+2. Helper Script : Moonraker + Nginx, Fluidd, KAMP (maillage adaptatif et purge), M600
+   (changement de filament), Gcode Shell Command, réglages caméra.
+3. Moonraker : `trusted_clients` limité au Mac, historique et `[update_manager]` coupés pour
+   le firmware, fuseau horaire.
+4. Sécurité : mot de passe root aléatoire rangé dans le trousseau du Mac, accès par clé seulement.
+
+## Phase 2 — calibration machine (moi, à distance)
+
+Ordre : PID hotend, PID plateau, maillage contrôlé après recalage Z, input shaping (l'accéléromètre
+est intégré), Z offset, contrôle de l'extrusion (100 mm demandés, 100 mm mesurés). Chaque
+valeur part dans `calibration.md`, versionné.
+
+## Phase 3 — poste de pilotage sur le Mac
+
+Dépôt git `~/3D` (local), avec :
+
+- `k1` : petit outil en ligne de commande au-dessus de l'API Moonraker (état, températures,
+  envoi, lancement, pause, annulation, photo de la caméra, historique, macros).
+- `profiles/` : profils OrcaSlicer machine, procédé et filament, versionnés avec leurs valeurs
+  de calibration.
+- `models/` : bibliothèque des modèles (source, licence, orientation retenue, réglages, résultat).
+- `config/` : copie de `printer_data/config` tirée par SSH avant chaque modification.
+- `journal/` : une fiche par impression (modèle, profil, durée, filament, photo, réussite ou non).
+- OrcaSlicer, piloté en ligne de commande (orientation, disposition, tranchage, estimation).
+- Spoolman (Docker) : stock de bobines, décompté par Moonraker à chaque impression.
+- Obico auto-hébergé (Docker) : détection de ratés par IA sur le flux de ta caméra.
+- Mobileraker sur ton Pixel : notifications de fin et d'erreur.
+- Un skill Claude `k1-print` qui fixe la procédure et les garde-fous ci-dessous, pour que
+  n'importe quelle session sache piloter l'imprimante.
+
+## Phase 4 — chaîne d'une impression (ce que je fais à chaque fois)
+
+1. **Source** : Printables, MakerWorld, Thingiverse (téléchargement après ton accord), ou
+   conception paramétrique (build123d) pour une pièce sur mesure.
+2. **Analyse du modèle** : dimensions, parois trop fines, surplombs, ponts, surfaces planes.
+3. **Orientation** : la plus grande face plane au plateau, surplombs sous 45-50° sans support
+   si possible, **efforts dans le plan des couches** (une pièce casse entre deux couches, pas
+   dans une couche), trous ronds verticaux, face visible en haut ou sur les côtés, couture
+   cachée dans un angle. L'orientation automatique d'Orca sert de point de départ, pas de verdict.
+4. **Matière et profil** : PLA pour le décoratif, PETG pour le fonctionnel et la chaleur,
+   ASA pour l'extérieur, TPU pour le souple. Parois, remplissage et hauteur de couche selon
+   l'usage (voir § Profils).
+5. **Tranchage** et contrôle de l'aperçu (image lue par un agent de vision), durée et grammes.
+6. **Avant le lancement** : photo du plateau (vide ?), bobine chargée cohérente avec Spoolman,
+   quantité suffisante, température de la pièce.
+7. **Pendant** : Obico surveille, je contrôle la première couche à la caméra, pause si raté.
+8. **Après** : notification, fiche au journal, bobine décomptée, ajustement du profil si besoin.
+
+## Profils
+
+- Base : profil système OrcaSlicer « Creality K1 (0.4 nozzle) ».
+- Procédés : `Fin 0.12`, `Qualité 0.16`, `Standard 0.20`, `Brouillon 0.28`, et un
+  `Fonctionnel` (4 parois, 5 couches dessus et dessous, gyroïde 30-40 %).
+- Filaments : un profil par bobine réelle, calibré dans l'ordre d'Orca (température, débit,
+  pressure advance, débit volumétrique max, rétraction). Le PLA Silk or vient en premier.
+- Mode silencieux pour la nuit (accélérations réduites).
+
+## Garde-fous
+
+- **La limite physique** : personne ne vide le plateau à ma place. Une impression ne part que
+  si la photo montre un plateau vide, et tu restes celui qui retire les pièces. File d'attente
+  possible, mais un lancement à la fois.
+- Au début, je te demande ton accord avant chaque lancement ; on passera en lancement
+  autonome quand les profils seront éprouvés.
+- Pause seule si raté visible ; annulation après ton accord.
+- Sauvegarde de la configuration avant toute modification de `printer.cfg`.
+- K1 jamais exposée à Internet ; accès extérieur plus tard par Tailscale.
+- Recommandés : détecteur de fumée au-dessus de la machine, prise connectée pilotée par
+  Moonraker (coupure à distance et en fin d'impression).
+
+## Maintenance suivie par Claude
+
+À partir des heures d'impression de Moonraker : rappel des tiges XY toutes les 50-100 h, vis Z
+et courroies chaque mois, buse à contrôler toutes les 200-300 h ou après un bourrage.
