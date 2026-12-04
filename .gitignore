@@ -1,0 +1,17 @@
+# Sauvegardes brutes de la K1 : contiennent wpa_supplicant.conf (mot de passe Wi-Fi)
+k1-2cd4/backups/
+
+# Données des services Docker (Spoolman, Obico)
+services/*/data/
+
+# Environnement Python
+.venv/
+__pycache__/
+
+# Fichiers produits
+*.gcode
+*.gcode.3mf
+out/
+
+# macOS
+.DS_Store
