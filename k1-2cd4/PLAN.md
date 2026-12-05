@@ -132,6 +132,19 @@ Dépôt git `~/3D` (local), avec :
   base ou plus haute que large reçoit une bordure forcée (`brim_type=outer_only`, 5 mm) ; plateau
   PLA à 60 °C et première couche à 40 mm/s tant que l'adhérence n'est pas éprouvée. Plateau lavé à
   l'eau chaude et au liquide vaisselle avant une impression de petites pièces.
+- **Fin de bobine et changement de bobine** (05/12/2026) : le capteur n'a pas vu la fin de la
+  Hyper PLA blanche (bout probablement retenu au moyeu) ; la rehausse a fini « terminée » à vide, et
+  le reste de filament coincé derrière les roues a ensuite empêché le PLA noir de passer
+  (impression annulée à 44 min). À chaque changement de bobine : buse à 220 °C, pousser jusqu'à ce
+  que la nouvelle couleur coule franchement (~100 mm), avant tout lancement. Pas de longue
+  rétraction en fin d'impression : elle favorise la remontée de chaleur et les bouchons.
+- **Poids des bobines** : un poids restant estimé dans Spoolman ne vaut rien (la blanche affichait
+  416 g en se vidant). Une bobine se pèse à l'entrée, et un plateau ne part que si le restant
+  couvre ses grammes avec 20 % de marge.
+- **Surveillance pendant l'impression** : relevé de Moonraker chaque minute, bilan et photo toutes
+  les 10 min, lecture de la photo dès ~1 cm de hauteur. Klipper compte le filament commandé, pas
+  celui qui sort : un défaut d'alimentation ne se voit qu'à la photo, ou peut-être à la puissance
+  de chauffe (à confirmer).
 - **Lancement depuis l'écran** : l'impression échappe au suivi de Moonraker (`print_stats` et
   l'historique ne bougent pas ; seul `idle_timeout` passe à `Printing`). Lancer depuis le Mac
   (`k1`) pour garder suivi, historique et décompte Spoolman.
