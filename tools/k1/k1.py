@@ -16,6 +16,7 @@ STATUS_PATH = (
     "/printer/objects/query?print_stats&virtual_sdcard&display_status"
     "&extruder&heater_bed&toolhead&fan&webhooks"
 )
+WATCH_PATH = "/printer/objects/query?print_stats&virtual_sdcard&gcode_move&extruder&webhooks"
 STATE_LABELS = {
     "standby": "en veille",
     "printing": "en cours",
@@ -128,14 +129,17 @@ class Client:
                 raise K1Error(f"Klipper n’est pas prêt ({state}). {error}", 3) from error
             raise
         if "webhooks" in objects:
-            webhooks = objects["webhooks"]
-            state = webhooks.get("state", "inconnu")
-            if state != "ready":
-                message = f"Klipper n’est pas prêt ({state})."
-                if webhooks.get("state_message"):
-                    message += f" {webhooks['state_message']}"
-                raise K1Error(message, 3)
+            check_webhooks(objects["webhooks"])
         return objects
+
+
+def check_webhooks(webhooks):
+    state = webhooks.get("state", "inconnu")
+    if state != "ready":
+        message = f"Klipper n’est pas prêt ({state})."
+        if webhooks.get("state_message"):
+            message += f" {webhooks['state_message']}"
+        raise K1Error(message, 3)
 
 
 def emit(args, data, message):
@@ -281,15 +285,20 @@ def gcode(client, args):
     emit(args, result, "Script G-code exécuté.")
 
 
-def snapshot(client, args):
+def save_snapshot(client, output):
     response = client.request("GET", client.camera_url)
     if not response.ok:
         raise K1Error(f"La caméra a répondu avec le code HTTP {response.status_code}.")
     if not response.content.startswith(b"\xff\xd8"):
         raise K1Error("La réponse de la caméra n’est pas une image JPEG.")
-    path = args.output or Path(datetime.now().strftime("snapshot-%Y%m%d-%H%M%S.jpg"))
+    path = output or Path(datetime.now().strftime("snapshot-%Y%m%d-%H%M%S.jpg"))
     path = path.expanduser().absolute()
     path.write_bytes(response.content)
+    return path
+
+
+def snapshot(client, args):
+    path = save_snapshot(client, args.output)
     emit(args, {"path": str(path)}, str(path))
 
 
@@ -367,6 +376,164 @@ def wait(client, args):
                 if state == "standby":
                     raise K1Error("L’impression a été interrompue (impression réinitialisée).")
         delay = args.interval
+
+
+def watch_reading(objects):
+    stats = objects.get("print_stats", {})
+    extruder = objects.get("extruder", {})
+    position = objects.get("gcode_move", {}).get("gcode_position", ())
+    layers = stats.get("info") or {}
+    return {
+        "type": "reading",
+        "time": date_text(time.time()),
+        "state": stats.get("state"),
+        "progress_pct": progress_fraction(objects) * 100 if "virtual_sdcard" in objects else None,
+        "z_mm": position[2] if len(position) >= 3 else None,
+        "filament_mm": stats.get("filament_used"),
+        "extruder": {key: extruder.get(key) for key in ("temperature", "target", "power")},
+        **{key: layers[key] for key in ("current_layer", "total_layer") if key in layers},
+    }
+
+
+def read_watch_status(client, deadline):
+    objects = client.printer_status(WATCH_PATH, deadline=deadline)
+    reading = watch_reading(objects)
+    if "webhooks" not in objects:
+        check_webhooks({})
+    if not isinstance(reading["state"], str):
+        raise K1Error("Réponse Moonraker invalide (état de l’impression absent).")
+    extruder = reading["extruder"]
+    if reading["state"] == "printing" and (extruder["temperature"] is None or extruder["target"] is None):
+        raise K1Error("Réponse Moonraker invalide (température ou cible de la buse absente).")
+    measures = (reading["z_mm"], reading["filament_mm"], *extruder.values())
+    if any(value is not None and not math.isfinite(value) for value in measures):
+        raise K1Error("Réponse Moonraker invalide (mesure non finie).")
+    return reading
+
+
+def watch_summary_text(summary):
+    def measure(value, unit):
+        return "inconnu" if value is None else f"{value:.1f} {unit}"
+
+    extruder = summary["extruder"]
+    lines = [summary["time"], state_text(summary["state"]) or "état inconnu",
+             f"Progression — {measure(summary['progress_pct'], '%')}"]
+    current, total = summary.get("current_layer"), summary.get("total_layer")
+    if current is not None or total is not None:
+        lines.append(f"Couche — {current if current is not None else '?'}/"
+                     f"{total if total is not None else '?'}")
+    lines.extend([
+        f"Z — {measure(summary['z_mm'], 'mm')}",
+        f"Filament poussé — {measure(summary['filament_mm'], 'mm')}",
+        f"Buse — {temperature_text(extruder['temperature'])} (cible {temperature_text(extruder['target'])})",
+    ])
+    power = extruder["power"]
+    lines.append("Puissance (moy./min/max) — " + ("inconnue" if power is None else
+                 f"{power['mean']:.3f}/{power['min']:.3f}/{power['max']:.3f}"))
+    lines.append(f"Alerte — {summary['alert'] or 'aucune'}")
+    if summary["snapshot"]:
+        lines.append(f"Photo — {summary['snapshot']}")
+    if summary.get("snapshot_error"):
+        lines.append(f"Photo impossible — {summary['snapshot_error']}")
+    return " | ".join(" ".join(line.splitlines()) for line in lines)
+
+
+def watch(client, args):
+    start_deadline = time.monotonic() + args.start_window
+    deadline = None
+    baseline = None
+    last = watch_reading({})
+    target = None
+    heated = False
+    powers = []
+    failures = low = 0
+    code, alert = 0, None
+    while True:
+        try:
+            # Une seconde de marge permet un dernier relevé à l’échéance.
+            poll_deadline = start_deadline if deadline is None else deadline + 1
+            reading = read_watch_status(client, poll_deadline)
+        except (K1Error, AttributeError, KeyError, TypeError, ValueError, OverflowError) as error:
+            if isinstance(error, K1Error) and error.code == 3:
+                code, alert = error.code, str(error)
+                break
+            if isinstance(error, K1Error) and error.code == 4:
+                if deadline is None:
+                    code, alert = 1, "Aucune impression en cours."
+                break
+            failures += 1
+            low = 0
+            if failures == 5:
+                code, alert = 2, f"Cinq échecs consécutifs de lecture Moonraker ({error})."
+                break
+        else:
+            failures = 0
+            last = reading
+            if args.json:
+                emit(args, reading, "")
+            state = reading["state"]
+            if deadline is None and state in {"printing", "paused"}:
+                deadline = time.monotonic() + args.duration
+                baseline = reading["filament_mm"]
+            if deadline is not None:
+                extruder = reading["extruder"]
+                if extruder["target"] != target:
+                    target = extruder["target"]
+                    heated = False
+                    low = 0
+                temperature, power = extruder["temperature"], extruder["power"]
+                if target and temperature is not None and abs(temperature - target) <= 2:
+                    heated = True
+                monitor_power = heated and target >= args.min_print_temp and power is not None
+                if monitor_power:
+                    powers.append(power)
+
+                if state == "paused":
+                    code, alert = 6, "Impression en pause."
+                    break
+                if state == "complete":
+                    code = 5
+                    break
+                if state != "printing":
+                    code, alert = 1, f"Impression {state_text(state) or 'sans état connu'}."
+                    break
+                if heated and temperature is not None and temperature < target - args.temp_drop:
+                    code, alert = 6, "Chute de température de la buse."
+                    break
+                z = reading["z_mm"]
+                if monitor_power and z is not None and z > 1 and power < args.min_power:
+                    low += 1
+                    if low >= args.low_readings:
+                        code, alert = 6, "Débit de filament probablement arrêté (puissance de chauffe basse)."
+                        break
+                else:
+                    low = 0
+
+        remaining = (deadline if deadline is not None else start_deadline) - time.monotonic()
+        if remaining <= 0:
+            if deadline is None:
+                code, alert = 1, "Aucune impression en cours."
+            break
+        time.sleep(min(args.interval, remaining))
+
+    filament = last["filament_mm"]
+    power = {"mean": sum(powers) / len(powers), "min": min(powers), "max": max(powers)} if powers else None
+    summary = {
+        **last,
+        "type": "summary",
+        "time": date_text(time.time()),
+        "filament_mm": filament - baseline if baseline is not None and filament is not None else None,
+        "extruder": {**last["extruder"], "power": power},
+        "alert": alert,
+        "snapshot": None,
+    }
+    if args.snapshot:
+        try:
+            summary["snapshot"] = str(save_snapshot(client, args.snapshot))
+        except Exception as error:  # noqa: BLE001
+            summary["snapshot_error"] = str(error) or type(error).__name__
+    emit(args, summary, watch_summary_text(summary))
+    return code
 
 
 def nonnegative_seconds(value):
@@ -454,6 +621,23 @@ def build_parser():
     wait_parser.add_argument("--start-window", type=lambda value: positive_number(value, float),
                              default=120, metavar="S",
                              help="délai pour détecter une impression (120 secondes par défaut)")
+    watch_parser = command("watch", watch, "Surveiller une impression pendant une durée donnée.")
+    watch_parser.add_argument("--duration", type=lambda value: positive_number(value, float),
+                              default=600, metavar="S", help="durée du suivi en secondes (600 par défaut)")
+    watch_parser.add_argument("--interval", type=lambda value: positive_number(value, float),
+                              default=60, metavar="S", help="intervalle en secondes (60 par défaut)")
+    watch_parser.add_argument("--snapshot", type=Path, metavar="CHEMIN", help="enregistrer un JPEG à la fin")
+    watch_parser.add_argument("--min-power", type=lambda value: positive_number(value, float),
+                              default=0.3, help="seuil de puissance de chauffe (0,3 par défaut)")
+    watch_parser.add_argument("--low-readings", type=lambda value: positive_number(value, int),
+                              default=3, metavar="N", help="nombre de relevés bas consécutifs (3 par défaut)")
+    watch_parser.add_argument("--temp-drop", type=lambda value: positive_number(value, float),
+                              default=8, metavar="C", help="chute de température en °C (8 par défaut)")
+    watch_parser.add_argument("--min-print-temp", type=lambda value: positive_number(value, float),
+                              default=170, metavar="C", help="cible minimale pour le suivi de puissance (170 °C par défaut)")
+    watch_parser.add_argument("--start-window", type=lambda value: positive_number(value, float),
+                              default=120, metavar="S",
+                              help="délai pour détecter une impression (120 secondes par défaut)")
     return parser
 
 

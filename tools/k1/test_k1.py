@@ -9,6 +9,7 @@ import requests
 BASE_URL = "http://192.168.1.133:7125"
 READY = {"klippy_state": "ready", "moonraker_version": "v0.9.3"}
 START_CHECK_PATH = "/printer/objects/query?print_stats&virtual_sdcard&idle_timeout"
+WATCH_PATH = "/printer/objects/query?print_stats&virtual_sdcard&gcode_move&extruder&webhooks"
 
 
 def response(result=None, *, status_code=200, error=None, content=b""):
@@ -374,6 +375,220 @@ def test_wait_caps_sleep_and_request_timeout_at_deadline(http, capsys, wait_cloc
     sleep.assert_called_once_with(3)
     assert http.call_args.kwargs["timeout"] == 3
     assert "Délai d’attente dépassé" in capsys.readouterr().err
+
+
+def watch_status(state="printing", *, progress=0.25, z=2, filament=10, temperature=215,
+                 target=215, power=0.5, layers=None, klipper="ready"):
+    return response({"status": {
+        "print_stats": {"state": state, "filament_used": filament, "info": layers},
+        "virtual_sdcard": {"progress": progress},
+        "gcode_move": {"gcode_position": [0, 0, z, 0]},
+        "extruder": {"temperature": temperature, "target": target, "power": power},
+        "webhooks": {"state": klipper},
+    }})
+
+
+def test_watch_reports_readings_and_window_summary(http, capsys, wait_clock):
+    http.side_effect = [watch_status(power=0.4), watch_status(power=0.6, filament=13),
+                        watch_status(progress=0.5, z=3, filament=18, power=0.5,
+                                     layers={"current_layer": 5, "total_layer": 10})]
+    _, sleep = wait_clock
+    assert k1.main(["watch", "--duration", "3", "--interval", "2", "--json"]) == 0
+    first, second, third, summary = map(json.loads, capsys.readouterr().out.splitlines())
+    assert [reading["type"] for reading in (first, second, third)] == ["reading"] * 3
+    assert [reading["filament_mm"] for reading in (first, second, third)] == [10, 13, 18]
+    assert summary.pop("time")
+    assert summary == {
+        "type": "summary", "state": "printing", "progress_pct": 50.0, "z_mm": 3,
+        "current_layer": 5, "total_layer": 10, "filament_mm": 8,
+        "extruder": {"temperature": 215, "target": 215, "power": {"mean": 0.5, "min": 0.4, "max": 0.6}},
+        "alert": None, "snapshot": None,
+    }
+    assert sleep.call_args_list == [call(2), call(1)]
+    assert http.call_args_list == [call("GET", BASE_URL + WATCH_PATH, timeout=timeout)
+                                  for timeout in (10, 2, 1)]
+
+
+def test_watch_ignores_initial_heating(http, capsys, wait_clock):
+    http.side_effect = [watch_status(temperature=temp, power=0.1) for temp in (100, 150, 200)]
+    assert k1.main(["--json", "watch", "--duration", "2", "--interval", "1"]) == 0
+    summary = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert summary["alert"] is None
+    assert summary["extruder"]["power"] is None
+
+
+def test_watch_ignores_low_power_during_bed_probing(http, capsys, wait_clock):
+    http.side_effect = [watch_status(temperature=130, target=130, z=3, power=0.1)] * 4
+    assert k1.main(["watch", "--duration", "3", "--interval", "1", "--json"]) == 0
+    *readings, summary = map(json.loads, capsys.readouterr().out.splitlines())
+    assert len(readings) == 4
+    assert summary["alert"] is None
+    assert summary["extruder"]["power"] is None
+
+
+def test_watch_ignores_cooldown_until_reaching_lower_target(http, capsys, wait_clock):
+    cooldown = [watch_status(temperature=220, target=220)]
+    cooldown.extend(watch_status(temperature=temp, target=215, power=0) for temp in (220, 219, 218))
+    http.side_effect = cooldown
+    assert k1.main(["watch", "--duration", "3", "--interval", "1", "--json"]) == 0
+    summary = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert summary["alert"] is None
+    assert summary["extruder"]["power"] == {"mean": 0.5, "min": 0.5, "max": 0.5}
+
+    http.reset_mock()
+    at_target = [watch_status(temperature=215, target=215, power=0)] * 3
+    http.side_effect = [*cooldown, *at_target]
+    assert k1.main(["watch", "--interval", "1", "--json"]) == 6
+    summary = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert "puissance de chauffe basse" in summary["alert"]
+    assert summary["extruder"]["power"] == {"mean": 0.125, "min": 0, "max": 0.5}
+    assert http.call_count == 7
+
+
+def test_watch_reports_temperature_drop_after_reaching_new_target(http, capsys, wait_clock):
+    http.side_effect = [watch_status(temperature=213), watch_status(temperature=213, target=230),
+                        watch_status(temperature=228, target=230), watch_status(temperature=221, target=230)]
+    assert k1.main(["watch", "--interval", "1"]) == 6
+    line, = capsys.readouterr().out.splitlines()
+    assert "Chute de température de la buse" in line
+    assert "221.0 °C (cible 230.0 °C)" in line
+    assert http.call_count == 4
+
+
+def test_watch_reports_three_consecutive_low_power_readings(http, capsys, wait_clock):
+    http.side_effect = [watch_status(power=power) for power in (0.1, 0.1, 0.3, 0.1, 0.1, 0.1)]
+    assert k1.main(["watch", "--interval", "1"]) == 6
+    assert "Débit de filament probablement arrêté" in capsys.readouterr().out
+    assert http.call_count == 6
+
+
+@pytest.mark.parametrize("heights", [(0.2, 1, 0.8), (1, 1, 1)], ids=["below", "at-boundary"])
+def test_watch_ignores_low_power_at_or_below_one_mm(http, capsys, wait_clock, heights):
+    http.side_effect = [watch_status(power=0.1, z=z) for z in heights]
+    assert k1.main(["watch", "--duration", "2", "--interval", "1"]) == 0
+    assert "Alerte — aucune" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("state", "code", "text"), [
+    ("paused", 6, "Alerte — Impression en pause"), ("complete", 5, "Alerte — aucune"),
+    ("cancelled", 1, "Alerte — Impression annulée"), ("error", 1, "Alerte — Impression en erreur"),
+])
+def test_watch_reports_print_state(http, capsys, wait_clock, state, code, text):
+    http.side_effect = [watch_status(), watch_status(state, temperature=150)]
+    assert k1.main(["watch", "--interval", "1"]) == code
+    assert text in capsys.readouterr().out
+    assert http.call_count == 2
+
+
+def test_watch_detects_paused_print_immediately(http, capsys, wait_clock):
+    http.side_effect = [watch_status("paused")]
+    assert k1.main(["watch"]) == 6
+    assert "Impression en pause" in capsys.readouterr().out
+    http.assert_called_once()
+
+
+def test_watch_reports_klipper_shutdown_before_print_state(http, capsys, wait_clock):
+    http.side_effect = [watch_status("paused", klipper="shutdown")]
+    assert k1.main(["watch"]) == 3
+    assert "Klipper n’est pas prêt (shutdown)" in capsys.readouterr().out
+    http.assert_called_once_with("GET", BASE_URL + WATCH_PATH, timeout=10)
+
+
+def test_watch_stops_on_klipper_shutdown_after_objects_http_503(http, capsys, wait_clock):
+    def respond(method, url, *, timeout):
+        if url == BASE_URL + "/server/info":
+            return response({"klippy_state": "shutdown"})
+        return response(status_code=503)
+
+    http.side_effect = respond
+    _, sleep = wait_clock
+    assert k1.main(["watch", "--json"]) == 3
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["type"] == "summary"
+    assert "Klipper n’est pas prêt (shutdown)" in summary["alert"]
+    assert http.call_args_list == [call("GET", BASE_URL + path, timeout=10)
+                                  for path in (WATCH_PATH, "/server/info")]
+    sleep.assert_not_called()
+
+
+def test_watch_expires_without_an_active_print(http, capsys, wait_clock):
+    http.side_effect = [watch_status("complete"), watch_status("standby")]
+    _, sleep = wait_clock
+    assert k1.main(["watch", "--interval", "2", "--start-window", "3"]) == 1
+    assert "Aucune impression en cours" in capsys.readouterr().out
+    assert sleep.call_args_list == [call(2), call(1)]
+    assert http.call_count == 2
+
+
+def test_watch_fails_after_five_consecutive_disconnects(http, capsys, wait_clock):
+    http.side_effect = [requests.ConnectionError()] * 5
+    _, sleep = wait_clock
+    assert k1.main(["watch", "--interval", "1"]) == 2
+    assert "Cinq échecs consécutifs" in capsys.readouterr().out
+    assert http.call_count == 5
+    assert sleep.call_args_list == [call(1)] * 4
+
+
+@pytest.mark.parametrize("missing", ["extruder", "temperature", "target"])
+def test_watch_fails_after_five_incomplete_extruder_readings(http, capsys, wait_clock, missing):
+    result = watch_status().json()["result"]
+    objects = result["status"]
+    if missing == "extruder":
+        del objects["extruder"]
+    else:
+        del objects["extruder"][missing]
+    incomplete = [response(result)] * 5
+    http.side_effect = [watch_status(), *incomplete, watch_status("complete")]
+    assert k1.main(["watch", "--interval", "1", "--json"]) == 2
+    reading, summary = map(json.loads, capsys.readouterr().out.splitlines())
+    assert reading["type"] == "reading"
+    assert "Cinq échecs consécutifs" in summary["alert"]
+    assert http.call_count == 6
+
+
+def test_watch_successful_reading_resets_failure_count(http, capsys, wait_clock):
+    failures = [requests.Timeout(), response(status_code=503), response(READY),
+                response({}), response({"status": []})]
+    http.side_effect = [*failures, watch_status(), *failures, watch_status("complete")]
+    assert k1.main(["watch", "--interval", "1"]) == 5
+    assert "terminée" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("state", "code"), [("printing", 0), ("paused", 6), ("complete", 5)])
+def test_watch_saves_snapshot_at_end(http, tmp_path, capsys, wait_clock, state, code):
+    jpeg = b"\xff\xd8example"
+    http.side_effect = [watch_status(), watch_status(state), response(content=jpeg)]
+    path = tmp_path / "suivi.jpg"
+    assert k1.main(["watch", "--duration", "1", "--snapshot", str(path), "--json"]) == code
+    first, last, summary = map(json.loads, capsys.readouterr().out.splitlines())
+    assert (first["state"], last["state"]) == ("printing", state)
+    assert summary["snapshot"] == str(path)
+    assert path.read_bytes() == jpeg
+    assert http.call_args == call("GET", "http://192.168.1.133:8080/?action=snapshot", timeout=10)
+
+
+def test_watch_reports_snapshot_failure_in_summary(http, tmp_path, capsys, wait_clock):
+    http.side_effect = [watch_status("paused"), response(content=b"invalide")]
+    path = tmp_path / "suivi.jpg"
+    assert k1.main(["watch", "--snapshot", str(path), "--json"]) == 6
+    _, summary = map(json.loads, capsys.readouterr().out.splitlines())
+    assert summary["alert"] == "Impression en pause."
+    assert summary["snapshot"] is None
+    assert "JPEG" in summary["snapshot_error"]
+    assert not path.exists()
+
+
+def test_watch_preserves_summary_when_snapshot_user_is_unknown(http, capsys, wait_clock):
+    http.side_effect = [watch_status(), watch_status("complete", filament=18),
+                        response(content=b"\xff\xd8example")]
+    assert k1.main(["watch", "--interval", "1", "--snapshot", "~utilisateur_inexistant/x.jpg", "--json"]) == 5
+    _, _, summary = map(json.loads, capsys.readouterr().out.splitlines())
+    assert summary["type"] == "summary"
+    assert summary["state"] == "complete"
+    assert summary["filament_mm"] == 8
+    assert summary["alert"] is None
+    assert summary["snapshot"] is None
+    assert "home directory" in summary["snapshot_error"]
 
 
 def test_status_reports_klipper_shutdown(http, capsys):
