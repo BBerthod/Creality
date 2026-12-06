@@ -36,7 +36,7 @@
     "high_current_on_filament_swap": "0",
     "host_type": "crealityprint",
     "instantiation": "true",
-    "layer_change_gcode": ";AFTER_LAYER_CHANGE\n;[layer_z]",
+    "layer_change_gcode": ";AFTER_LAYER_CHANGE\n;[layer_z]\nSET_PRINT_STATS_INFO TOTAL_LAYER={total_layer_count} CURRENT_LAYER={layer_num + 1}",
     "machine_LED_light_exist": "1",
     "machine_end_gcode": "END_PRINT",
     "machine_load_filament_time": "119",

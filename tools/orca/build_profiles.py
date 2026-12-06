@@ -79,7 +79,11 @@ def build_profiles(upstream=UPSTREAM, output=PROFILES):
         for slug, name in presets.items():
             settings, chain = flatten_profile(index, name)
             settings["from"] = "User"
-            if category != "machine":
+            if category == "machine":
+                settings["layer_change_gcode"] += (
+                    "\nSET_PRINT_STATS_INFO TOTAL_LAYER={total_layer_count} CURRENT_LAYER={layer_num + 1}"
+                )
+            else:
                 settings["compatible_printers"] = [PRINTER]
             if category == "process":
                 # The Creality Klipper fork crashes on MINIMUM_CRUISE_RATIO.

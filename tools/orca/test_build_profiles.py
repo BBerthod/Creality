@@ -4,7 +4,7 @@ import pytest
 from build_profiles import PRESETS, build_profiles, flatten_profile, index_profiles
 
 
-def test_build_profiles_disables_accel_to_decel_only_for_processes(tmp_path):
+def test_build_profiles_applies_category_overrides(tmp_path):
     upstream = tmp_path / "upstream"
     output = tmp_path / "output"
     for category, presets in PRESETS.items():
@@ -12,6 +12,8 @@ def test_build_profiles_disables_accel_to_decel_only_for_processes(tmp_path):
         directory.mkdir(parents=True)
         for slug, name in presets.items():
             profile = {"name": name}
+            if category == "machine":
+                profile["layer_change_gcode"] = ";AFTER_LAYER_CHANGE\n;[layer_z]"
             if category == "process" and slug == "standard":
                 profile["accel_to_decel_enable"] = "1"
             (directory / f"{slug}.json").write_text(json.dumps(profile), encoding="utf-8")
@@ -21,6 +23,13 @@ def test_build_profiles_disables_accel_to_decel_only_for_processes(tmp_path):
     for category, presets in PRESETS.items():
         for slug in presets:
             profile = json.loads((output / category / f"{slug}.json").read_text(encoding="utf-8"))
+            if category == "machine":
+                assert profile["layer_change_gcode"] == (
+                    ";AFTER_LAYER_CHANGE\n;[layer_z]\n"
+                    "SET_PRINT_STATS_INFO TOTAL_LAYER={total_layer_count} CURRENT_LAYER={layer_num + 1}"
+                )
+            else:
+                assert "layer_change_gcode" not in profile
             if category == "process":
                 assert profile["accel_to_decel_enable"] == "0"
             else:
