@@ -17,6 +17,10 @@ Depuis la racine du dépôt, avec Python 3.14 dans `.venv` et OrcaSlicer 2.5.3.
 - Procédés disponibles : `superdetail`, `fine`, `optimal`, `standard`, `draft`.
   Filaments disponibles : `pla`, `pla-silk`, `pla-matte`, `petg`. Un chemin
   vers un profil JSON complet du type voulu peut remplacer un alias.
+- Tous les procédés K1 forcent une bordure extérieure de 5 mm et une vitesse
+  de 40 mm/s pour la première couche et son remplissage. Le profil `pla` fixe
+  la buse à 220 °C pour la première couche puis à 215 °C, et les quatre types
+  de plateau à 60 °C dès la première couche.
 - `--set` et `--fset` acceptent des couples `clé=valeur` pour des clés existantes.
   Les profils modifiés sont écrits dans le dossier de sortie. Une liste reçoit
   une seule valeur du même type que son premier élément.

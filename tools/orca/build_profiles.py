@@ -87,7 +87,19 @@ def build_profiles(upstream=UPSTREAM, output=PROFILES):
                 settings["compatible_printers"] = [PRINTER]
             if category == "process":
                 # The Creality Klipper fork crashes on MINIMUM_CRUISE_RATIO.
-                settings["accel_to_decel_enable"] = "0"
+                settings.update({
+                    "accel_to_decel_enable": "0",
+                    "brim_type": "outer_only",
+                    "brim_width": "5",
+                    "initial_layer_speed": "40",
+                    "initial_layer_infill_speed": "40",
+                })
+            if category == "filament" and slug == "pla":
+                settings["nozzle_temperature"] = ["215"]
+                settings["nozzle_temperature_initial_layer"] = ["220"]
+                for plate in ("cool", "eng", "hot", "textured"):
+                    settings[f"{plate}_plate_temp"] = ["60"]
+                    settings[f"{plate}_plate_temp_initial_layer"] = ["60"]
             path = Path(category) / f"{slug}.json"
             documents[path] = settings
             sources.append(f"- `{path.as_posix()}` — {' → '.join(chain)}")

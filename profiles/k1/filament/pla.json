@@ -12,16 +12,16 @@
         "Creality K1 (0.4 nozzle)"
     ],
     "cool_plate_temp": [
-        "55"
+        "60"
     ],
     "cool_plate_temp_initial_layer": [
-        "55"
+        "60"
     ],
     "eng_plate_temp": [
-        "55"
+        "60"
     ],
     "eng_plate_temp_initial_layer": [
-        "55"
+        "60"
     ],
     "fan_cooling_layer_time": [
         "100"
@@ -107,15 +107,15 @@
         "0"
     ],
     "hot_plate_temp": [
-        "55"
+        "60"
     ],
     "hot_plate_temp_initial_layer": [
-        "55"
+        "60"
     ],
     "instantiation": "true",
     "name": "Generic PLA @Creality K1-all",
     "nozzle_temperature": [
-        "220"
+        "215"
     ],
     "nozzle_temperature_initial_layer": [
         "220"
@@ -150,10 +150,10 @@
         "60"
     ],
     "textured_plate_temp": [
-        "55"
+        "60"
     ],
     "textured_plate_temp_initial_layer": [
-        "55"
+        "60"
     ],
     "type": "filament"
 }
